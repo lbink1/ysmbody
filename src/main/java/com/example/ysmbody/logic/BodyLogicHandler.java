@@ -217,17 +217,7 @@ public class BodyLogicHandler {
             }
         }
 
-        // Every 20 ticks, ensure YSM model matches the player's equipped BodyShellItem (prevents free switching in YSM GUI)
-        if (att.hasBody() && player.tickCount % 20 == 0) {
-            BodyContents contents = att.getEquippedBody().get(YsmBodyMod.BODY_CONTENTS.get());
-            if (contents != null) {
-                String currentYsmId = YsmBridge.getCurrentYsmModelId(player);
-                if (!currentYsmId.isEmpty() && !currentYsmId.equals(contents.modelId())) {
-                    YsmBridge.applyModelToPlayer(player, contents.modelId(), contents.textureId());
-                }
-            }
-        }
-
+      
         // Enforce Slime Form slot restriction: slots 9..40 are completely disabled when no body is worn!
         if (!att.hasBody()) {
             applySlimeVisuals(player);
