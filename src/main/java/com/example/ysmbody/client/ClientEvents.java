@@ -48,7 +48,9 @@ public class ClientEvents {
     private static SlimeModel<Slime> slimeInnerModel;
 
     private static Button ysmShopActionButton;
-    private static String lastPreviewModelId = "";
+    private static Button invBodyButton;
+    private static Button invShopButton;
+    private static String lastPreviewModelId = "default";
     private static String lastPreviewTextureId = "-";
 
     public static final KeyMapping KEY_BODY_MENU = new KeyMapping(
@@ -100,7 +102,6 @@ public class ClientEvents {
 
         Minecraft mc = Minecraft.getInstance();
         if (mc.player != null && isYsmModelScreen(mc.screen)) {
-            // Read currently previewed model & texture from YSM's player attachment in real time
             String currentModel = YsmBridge.getCurrentYsmModelId(mc.player);
             String currentTex = YsmBridge.getCurrentYsmTextureId(mc.player);
             if (!currentModel.isEmpty()) {
@@ -111,7 +112,6 @@ public class ClientEvents {
         }
     }
 
-    // Requirement 1 (New): Hide first-person hand/arm completely when in Slime form!
     @SubscribeEvent
     public static void onRenderHand(RenderHandEvent event) {
         Minecraft mc = Minecraft.getInstance();
@@ -134,7 +134,6 @@ public class ClientEvents {
         }
     }
 
-    // Render player as a tiny translucent Slime when no body is equipped!
     @SubscribeEvent
     public static void onRenderPlayerPre(RenderPlayerEvent.Pre event) {
         Player player = event.getEntity();
@@ -164,33 +163,43 @@ public class ClientEvents {
         }
     }
 
-    // Requirement 3 (New): Keep native YSM GUI with 3D model previews and inject Shop Purchase Bar!
     @SubscribeEvent
     public static void onScreenInit(ScreenEvent.Init.Post event) {
         Screen screen = event.getScreen();
+        invBodyButton = null;
+        invShopButton = null;
+        ysmShopActionButton = null;
+
         if (screen instanceof InventoryScreen invScreen) {
             int left = invScreen.getGuiLeft();
             int top = invScreen.getGuiTop();
-            event.addListener(Button.builder(Component.literal("躯壳"), b ->
+            invBodyButton = Button.builder(Component.literal("躯壳"), b ->
                     PacketDistributor.sendToServer(new OpenBodyMenuPayload())
-            ).bounds(left + 76, top + 61, 28, 16).build());
+            ).bounds(left + 76, top + 61, 28, 16).build();
 
-            event.addListener(Button.builder(Component.literal("商店"), b ->
+            invShopButton = Button.builder(Component.literal("商店"), b ->
                     openNativeYsmScreen()
-            ).bounds(left + 106, top + 61, 28, 16).build());
+            ).bounds(left + 106, top + 61, 28, 16).build();
+
+            event.addListener(invBodyButton);
+            event.addListener(invShopButton);
         } else if (isYsmModelScreen(screen)) {
             PacketDistributor.sendToServer(new RequestShopStatePayload());
             Minecraft mc = Minecraft.getInstance();
             if (mc.player != null) {
-                lastPreviewModelId = YsmBridge.getCurrentYsmModelId(mc.player);
-                lastPreviewTextureId = YsmBridge.getCurrentYsmTextureId(mc.player);
+                String m = YsmBridge.getCurrentYsmModelId(mc.player);
+                if (!m.isEmpty()) {
+                    lastPreviewModelId = m;
+                    lastPreviewTextureId = YsmBridge.getCurrentYsmTextureId(mc.player);
+                }
             }
 
-            int btnW = 148;
+            int btnW = 152;
             int btnX = screen.width - btnW - 8;
             int btnY = 6;
-            ysmShopActionButton = Button.builder(Component.literal("§e加载商店数据..."), b -> {
-                if (!lastPreviewModelId.isEmpty() && !ClientPacketHandler.clientPurchasedOwners.containsKey(lastPreviewModelId)) {
+            ysmShopActionButton = Button.builder(Component.literal("§b§l★ 免费领取此身体"), b -> {
+                if (lastPreviewModelId != null && !lastPreviewModelId.isEmpty()
+                        && !ClientPacketHandler.clientPurchasedOwners.containsKey(lastPreviewModelId)) {
                     String niceName = formatModelName(lastPreviewModelId);
                     PacketDistributor.sendToServer(new PurchaseBodyPayload(lastPreviewModelId, lastPreviewTextureId, niceName));
                 }
@@ -204,13 +213,12 @@ public class ClientEvents {
     public static void onScreenClose(ScreenEvent.Closing event) {
         if (isYsmModelScreen(event.getScreen())) {
             ysmShopActionButton = null;
-            // Restore actual equipped body appearance on server when closing YSM preview GUI
             PacketDistributor.sendToServer(new RestoreEquippedBodyPayload());
         }
     }
 
     private static String formatModelName(String rawId) {
-        if (rawId == null || rawId.isEmpty()) return "未知模型";
+        if (rawId == null || rawId.isEmpty()) return "默认模型";
         int idx = rawId.lastIndexOf('/');
         if (idx < 0) idx = rawId.lastIndexOf(':');
         return idx >= 0 ? rawId.substring(idx + 1) : rawId;
@@ -219,9 +227,7 @@ public class ClientEvents {
     private static void updateYsmOverlayButton() {
         if (ysmShopActionButton == null) return;
         if (lastPreviewModelId == null || lastPreviewModelId.isEmpty()) {
-            ysmShopActionButton.setMessage(Component.literal("§7请先点击左侧模型预览"));
-            ysmShopActionButton.active = false;
-            return;
+            lastPreviewModelId = "default";
         }
         String owner = ClientPacketHandler.clientPurchasedOwners.get(lastPreviewModelId);
         if (owner != null && !owner.isEmpty()) {
@@ -241,24 +247,34 @@ public class ClientEvents {
         Screen screen = event.getScreen();
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null) return;
+        GuiGraphics graphics = event.getGuiGraphics();
 
         if (isYsmModelScreen(screen)) {
-            GuiGraphics graphics = event.getGuiGraphics();
-            int barW = 245;
-            int barX = screen.width - barW - 162;
+            int barW = 230;
+            int barX = screen.width - barW - 166;
             if (barX < 4) barX = 4;
-            graphics.fill(barX, 6, barX + barW, 26, 0xCC121622);
+            graphics.fill(barX, 6, barX + barW, 26, 0xDD121622);
             graphics.renderOutline(barX, 6, barW, 20, 0xFF55AAFF);
 
             String modelLabel = formatModelName(lastPreviewModelId);
             String priceText = ClientPacketHandler.clientHasFreeQuota
                     ? "§b首具免费"
                     : ("§a" + ClientPacketHandler.clientCurrentPrice + "绿宝石");
-            graphics.drawString(mc.font, "§f当前预览: §e" + modelLabel + " §7| " + priceText, barX + 6, 12, 0xFFFFFF);
+            graphics.drawString(mc.font, "§f预览: §e" + modelLabel + " §7| " + priceText, barX + 6, 12, 0xFFFFFF);
+
+            if (ysmShopActionButton != null) {
+                ysmShopActionButton.render(graphics, event.getMouseX(), event.getMouseY(), event.getPartialTick());
+            }
         } else if (screen instanceof InventoryScreen invScreen) {
+            if (invBodyButton != null) {
+                invBodyButton.render(graphics, event.getMouseX(), event.getMouseY(), event.getPartialTick());
+            }
+            if (invShopButton != null) {
+                invShopButton.render(graphics, event.getMouseX(), event.getMouseY(), event.getPartialTick());
+            }
+
             PlayerBodyAttachment att = mc.player.getData(YsmBodyMod.PLAYER_BODY);
             if (!att.hasBody()) {
-                GuiGraphics graphics = event.getGuiGraphics();
                 int left = invScreen.getGuiLeft();
                 int top = invScreen.getGuiTop();
 
