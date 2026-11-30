@@ -1,0 +1,23 @@
+modLoader="javafml"
+loaderVersion="[4,)"
+license="MIT"
+
+[[mods]]
+modId="ysmbody"
+version="1.0.1"
+displayName="YSM Body Shell"
+description='''Turn Yes Steve Model characters into equippable body shells with native 3D preview shop, first free body, and slime soul form.'''
+
+[[dependencies.ysmbody]]
+    modId="neoforge"
+    type="required"
+    versionRange="[21.1,)"
+    ordering="NONE"
+    side="BOTH"
+
+[[dependencies.ysmbody]]
+    modId="minecraft"
+    type="required"
+    versionRange="[1.21.1,1.22)"
+    ordering="NONE"
+    side="BOTH"
